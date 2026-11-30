@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/nais/pgrator/internal/synchronizer/action"
 	"github.com/nais/pgrator/internal/synchronizer/events"
@@ -483,34 +484,52 @@ func TestReconcileScopesListQueriesToObjectNamespace(t *testing.T) {
 	}
 }
 
-func TestReconcileListsOwnedTypesFromCachedReader(t *testing.T) {
+func TestReconcileListsOwnedTypesFromCacheUnlessDeleting(t *testing.T) {
 	sch := runtime.NewScheme()
 	if err := v1.AddToScheme(sch); err != nil {
 		t.Fatalf("adding types to scheme: %v", err)
 	}
-	owner := &v1.Valkey{
-		ObjectMeta: metav1.ObjectMeta{Name: "target", Namespace: "team-a", UID: "target-uid"},
-		Spec:       v1.ValkeySpec{Tier: v1.ValkeyTierSingleNode, Memory: v1.ValkeyMemory4GB, Version: v1.ValkeyVersionV9_1},
-	}
-	cachedChild := &v1.Valkey{ObjectMeta: metav1.ObjectMeta{Name: "cached-child", Namespace: "team-a", UID: "cached-child-uid"}}
 
-	apiClient := fake.NewClientBuilder().WithScheme(sch).WithObjects(owner).WithStatusSubresource(&v1.Valkey{}).Build()
-	cache := fake.NewClientBuilder().WithScheme(sch).WithObjects(cachedChild).Build()
+	for _, tc := range []struct {
+		name      string
+		deleting  bool
+		wantCache bool
+	}{
+		{name: "live owner lists from cache", wantCache: true},
+		{name: "deleting owner lists from API server", deleting: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := &v1.Valkey{
+				ObjectMeta: metav1.ObjectMeta{Name: "target", Namespace: "team-a", UID: "target-uid", Finalizers: []string{"valkey"}},
+				Spec:       v1.ValkeySpec{Tier: v1.ValkeyTierSingleNode, Memory: v1.ValkeyMemory4GB, Version: v1.ValkeyVersionV9_1},
+			}
+			if tc.deleting {
+				owner.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+			}
 
-	var seenRelated reconciler.RelatedObjects
-	r := stubReconciler{
-		ownedTypes:   []reconciler.OwnedType{{Type: &v1.Valkey{}}},
-		onUpdateSeen: func(rel reconciler.RelatedObjects) { seenRelated = rel },
-	}
-	s := NewSynchronizer(apiClient, sch, r, events.NewRecorder(kevents.NewFakeRecorder(100)), WithCachedOwnedLists(cache))
-	if _, err := s.Reconcile(context.Background(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(owner)}); err != nil {
-		t.Fatalf("reconciling: %v", err)
-	}
+			var apiLists, cacheLists int
+			countLists := func(n *int) interceptor.Funcs {
+				return interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					*n++
+					return c.List(ctx, list, opts...)
+				}}
+			}
+			apiClient := fake.NewClientBuilder().WithScheme(sch).WithObjects(owner).WithStatusSubresource(&v1.Valkey{}).
+				WithInterceptorFuncs(countLists(&apiLists)).Build()
+			cache := fake.NewClientBuilder().WithScheme(sch).WithInterceptorFuncs(countLists(&cacheLists)).Build()
 
-	if seenRelated.GetMatching(cachedChild) == nil {
-		t.Error("expected owned type to be listed from the cached reader")
-	}
-	if seenRelated.GetMatching(owner) != nil {
-		t.Error("did not expect owned type to be listed from the API client")
+			r := stubReconciler{ownedTypes: []reconciler.OwnedType{{Type: &v1.Valkey{}}}}
+			s := NewSynchronizer(apiClient, sch, r, events.NewRecorder(kevents.NewFakeRecorder(100)), WithCachedOwnedLists(cache))
+			if _, err := s.Reconcile(context.Background(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(owner)}); err != nil {
+				t.Fatalf("reconciling: %v", err)
+			}
+
+			if tc.wantCache && (cacheLists == 0 || apiLists != 0) {
+				t.Errorf("lists: cache=%d api=%d, want only cache", cacheLists, apiLists)
+			}
+			if !tc.wantCache && (apiLists == 0 || cacheLists != 0) {
+				t.Errorf("lists: cache=%d api=%d, want only API server", cacheLists, apiLists)
+			}
+		})
 	}
 }

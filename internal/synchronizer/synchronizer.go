@@ -91,15 +91,17 @@ func NewSynchronizer[T api.NaisObject, P any](k8sClient client.Client, scheme *r
 	}
 }
 
-// listRelevant lists one relevant type in namespace, from the cache for owned
-// types when configured and from the client otherwise.
-func (s *Synchronizer[T, P]) listRelevant(ctx context.Context, gvk schema.GroupVersionKind, list client.ObjectList, namespace string) error {
+// listRelevant lists one relevant type in the owner's namespace, from the cache
+// for owned types when configured and from the client otherwise. A deleting
+// owner always lists from the client: finalizer removal must not be decided on
+// a cache that may not yet contain recently created children.
+func (s *Synchronizer[T, P]) listRelevant(ctx context.Context, gvk schema.GroupVersionKind, list client.ObjectList, owner client.Object) error {
 	var listOpts []client.ListOption
-	if namespace != "" {
-		listOpts = append(listOpts, client.InNamespace(namespace))
+	if owner.GetNamespace() != "" {
+		listOpts = append(listOpts, client.InNamespace(owner.GetNamespace()))
 	}
 	var reader client.Reader = s.client
-	if s.ownedListReader != nil && s.ownedListTypes[gvk] {
+	if s.ownedListReader != nil && s.ownedListTypes[gvk] && owner.GetDeletionTimestamp().IsZero() {
 		reader = s.ownedListReader
 	}
 	return reader.List(ctx, list, listOpts...)
@@ -209,7 +211,7 @@ func (s *Synchronizer[T, P]) Reconcile(ctx context.Context, req ctrl.Request) (r
 		return result, err
 	}
 
-	relatedObjects, err := s.findRelatedObjects(ctx, obj.GetNamespace())
+	relatedObjects, err := s.findRelatedObjects(ctx, obj)
 	if err != nil {
 		logger.Error(err, "failed to find related objects")
 		s.recorder.RecordErrorEvent(obj, "FindRelated", err)
@@ -541,7 +543,7 @@ func (s *Synchronizer[T, P]) DetectUnreferenced(ctx context.Context, owner T, ac
 	for gvk, t := range s.relevantListTypes {
 		list := reflect.New(t).Interface().(client.ObjectList)
 		list.GetObjectKind().SetGroupVersionKind(gvk)
-		err := s.listRelevant(ctx, gvk, list, owner.GetNamespace())
+		err := s.listRelevant(ctx, gvk, list, owner)
 		if err != nil {
 			if meta.IsNoMatchError(err) {
 				continue
@@ -594,14 +596,14 @@ func (s *Synchronizer[T, P]) DetectUnreferenced(ctx context.Context, owner T, ac
 	return actions, nil
 }
 
-func (s *Synchronizer[T, P]) findRelatedObjects(ctx context.Context, namespace string) (reconciler.RelatedObjects, error) {
+func (s *Synchronizer[T, P]) findRelatedObjects(ctx context.Context, owner client.Object) (reconciler.RelatedObjects, error) {
 	// List all resources of owned or additional types in the target namespace
 	// Possible future improvement: Add app.kubernetes.io/managed-by label to all managed resources and filter to only care about those
 	related := relatedobjectsmap.NewRelatedObjectsMap(s.scheme)
 	for gvk, t := range s.relevantListTypes {
 		list := reflect.New(t).Interface().(client.ObjectList)
 		list.GetObjectKind().SetGroupVersionKind(gvk)
-		err := s.listRelevant(ctx, gvk, list, namespace)
+		err := s.listRelevant(ctx, gvk, list, owner)
 		if err != nil {
 			if meta.IsNoMatchError(err) {
 				continue
