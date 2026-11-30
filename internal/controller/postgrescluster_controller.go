@@ -87,8 +87,23 @@ func (r *PostgresClusterReconciler) MetricsLabels(pg *v1.Postgres) map[string]st
 		"high_availability": ha,
 	}
 }
+
+// StatusCheckpointRequired persists status resolved during preparation before
+// children change. Per-pass bookkeeping alone does not need a checkpoint.
 func (r *PostgresClusterReconciler) StatusCheckpointRequired(current, original *v1.Postgres) bool {
-	return !reflect.DeepEqual(current.Status, original.Status)
+	return !reflect.DeepEqual(withoutReconcileBookkeeping(current.Status), withoutReconcileBookkeeping(original.Status))
+}
+
+func withoutReconcileBookkeeping(status *v1.PostgresStatus) *v1.PostgresStatus {
+	if status == nil {
+		return nil
+	}
+	s := status.DeepCopy()
+	s.ReconcileTime = nil
+	s.ReconcilePhase = ""
+	s.CorrelationID = ""
+	s.ObservedGeneration = 0
+	return s
 }
 
 func (r *PostgresClusterReconciler) Prepare(ctx context.Context, reader client.Reader, pg *v1.Postgres) (PostgresClusterPreparedData, ctrl.Result, error) {
@@ -402,7 +417,9 @@ func (a *protectPostgres) Do(ctx context.Context, c client.Client, _ *runtime.Sc
 	if current.UID != a.postgres.UID || !current.DeletionTimestamp.IsZero() {
 		return fmt.Errorf("postgres changed before physical reconciliation")
 	}
-	if current.ResourceVersion != a.postgres.ResourceVersion {
+	// Generation, not ResourceVersion: our own status checkpoints move the
+	// latter, and the read may come from a cache that has not seen them yet.
+	if current.Generation != a.postgres.Generation {
 		return fmt.Errorf("postgres was updated after preparation; retry before changing children")
 	}
 	if !slices.Contains(current.Finalizers, "postgres.nais.io") {
@@ -411,9 +428,9 @@ func (a *protectPostgres) Do(ctx context.Context, c client.Client, _ *runtime.Sc
 		if err := c.Patch(ctx, current, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})); err != nil {
 			return err
 		}
+		a.postgres.ResourceVersion = current.ResourceVersion
+		a.postgres.Finalizers = slices.Clone(current.Finalizers)
 	}
-	a.postgres.ResourceVersion = current.ResourceVersion
-	a.postgres.Finalizers = slices.Clone(current.Finalizers)
 	return nil
 }
 

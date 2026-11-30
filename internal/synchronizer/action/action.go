@@ -58,6 +58,21 @@ func copyMeta(dst, src runtime.Object) error {
 	return nil
 }
 
+// adoptLiveOwnership takes finalizers and owner annotations from the live
+// object, adding only this action's owner. The desired object may have been
+// planned from a cached copy, and a full update must neither drop metadata
+// added since nor restore metadata removed since.
+func (a *action) adoptLiveOwnership(live client.Object, owners ownership.OwnerManager) {
+	a.obj.SetFinalizers(live.GetFinalizers())
+	if owners == nil {
+		return
+	}
+	owners.SetOwnerAnnotations(a.obj, owners.GetOwnerAnnotations(live))
+	if !a.skipOwnership {
+		owners.AddOwnerAnnotation(a.obj, a.owner)
+	}
+}
+
 func describeObj(obj client.Object) string {
 	kind := obj.GetObjectKind().GroupVersionKind().Kind
 	namespace := obj.GetNamespace()

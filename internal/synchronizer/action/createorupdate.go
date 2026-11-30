@@ -19,7 +19,7 @@ type createOrUpdate struct {
 	action
 }
 
-func (a *createOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtime.Scheme, _ ownership.OwnerManager) error {
+func (a *createOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtime.Scheme, owners ownership.OwnerManager) error {
 	log := logf.FromContext(ctx)
 	log.Info(fmt.Sprintf("CreateOrUpdate %s", typeName(a.obj)))
 
@@ -48,6 +48,7 @@ func (a *createOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtim
 		if err = copyMeta(a.obj, existing); err != nil {
 			return fmt.Errorf("copying metadata: %w", err)
 		}
+		a.adoptLiveOwnership(existingObj, owners)
 
 		if err = c.Update(ctx, a.obj); err != nil {
 			return err

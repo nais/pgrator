@@ -58,6 +58,16 @@ func NewSynchronizer[T api.NaisObject, P any](k8sClient client.Client, scheme *r
 	}
 }
 
+// listRelevant lists one relevant type in the owner's namespace. All owned and
+// additional types are namespace-local.
+func (s *Synchronizer[T, P]) listRelevant(ctx context.Context, list client.ObjectList, owner client.Object) error {
+	var listOpts []client.ListOption
+	if owner.GetNamespace() != "" {
+		listOpts = append(listOpts, client.InNamespace(owner.GetNamespace()))
+	}
+	return s.client.List(ctx, list, listOpts...)
+}
+
 func findRelevantListTypes[T api.NaisObject, P any](r reconciler.Reconciler[T, P], scheme *runtime.Scheme) map[schema.GroupVersionKind]reflect.Type {
 	relevantTypes := make([]client.Object, 0, len(r.OwnedTypes())+len(r.AdditionalTypes()))
 	for _, ownedType := range r.OwnedTypes() {
@@ -159,7 +169,7 @@ func (s *Synchronizer[T, P]) Reconcile(ctx context.Context, req ctrl.Request) (r
 		return result, err
 	}
 
-	relatedObjects, err := s.findRelatedObjects(ctx)
+	relatedObjects, err := s.findRelatedObjects(ctx, obj)
 	if err != nil {
 		logger.Error(err, "failed to find related objects")
 		s.recorder.RecordErrorEvent(obj, "FindRelated", err)
@@ -491,7 +501,7 @@ func (s *Synchronizer[T, P]) DetectUnreferenced(ctx context.Context, owner T, ac
 	for gvk, t := range s.relevantListTypes {
 		list := reflect.New(t).Interface().(client.ObjectList)
 		list.GetObjectKind().SetGroupVersionKind(gvk)
-		err := s.client.List(ctx, list)
+		err := s.listRelevant(ctx, list, owner)
 		if err != nil {
 			if meta.IsNoMatchError(err) {
 				continue
@@ -544,15 +554,14 @@ func (s *Synchronizer[T, P]) DetectUnreferenced(ctx context.Context, owner T, ac
 	return actions, nil
 }
 
-func (s *Synchronizer[T, P]) findRelatedObjects(ctx context.Context) (reconciler.RelatedObjects, error) {
-	// List all resources of owned or additional types
+func (s *Synchronizer[T, P]) findRelatedObjects(ctx context.Context, owner client.Object) (reconciler.RelatedObjects, error) {
+	// List all resources of owned or additional types in the target namespace
 	// Possible future improvement: Add app.kubernetes.io/managed-by label to all managed resources and filter to only care about those
-	// Possible future improvement: Extend Reconciler interface to return relevant namespaces for given object and filter to only those namespaces
 	related := relatedobjectsmap.NewRelatedObjectsMap(s.scheme)
 	for gvk, t := range s.relevantListTypes {
 		list := reflect.New(t).Interface().(client.ObjectList)
 		list.GetObjectKind().SetGroupVersionKind(gvk)
-		err := s.client.List(ctx, list)
+		err := s.listRelevant(ctx, list, owner)
 		if err != nil {
 			if meta.IsNoMatchError(err) {
 				continue
