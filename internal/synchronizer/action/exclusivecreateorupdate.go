@@ -61,7 +61,7 @@ func (a *exclusiveCreateOrUpdate) Do(ctx context.Context, c client.Client, schem
 		if err = copyMeta(a.obj, existingObj); err != nil {
 			return fmt.Errorf("copying metadata: %w", err)
 		}
-		mergeLiveOwnership(a.obj, existingObj, owners)
+		a.adoptLiveOwnership(existingObj, owners)
 		if err = c.Update(ctx, a.obj); err != nil {
 			return err
 		}

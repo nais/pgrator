@@ -3,7 +3,6 @@ package action
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/nais/pgrator/internal/synchronizer/events"
 	"github.com/nais/pgrator/internal/synchronizer/ownership"
@@ -59,27 +58,19 @@ func copyMeta(dst, src runtime.Object) error {
 	return nil
 }
 
-// mergeLiveOwnership keeps finalizers and owner annotations present on the
-// live object. The desired object may have been planned from a cached copy, and
-// a full update must not drop metadata added since without a conflict.
-func mergeLiveOwnership(dst, live client.Object, owners ownership.OwnerManager) {
-	finalizers := dst.GetFinalizers()
-	for _, f := range live.GetFinalizers() {
-		if !slices.Contains(finalizers, f) {
-			finalizers = append(finalizers, f)
-		}
-	}
-	dst.SetFinalizers(finalizers)
+// adoptLiveOwnership takes finalizers and owner annotations from the live
+// object, adding only this action's owner. The desired object may have been
+// planned from a cached copy, and a full update must neither drop metadata
+// added since nor restore metadata removed since.
+func (a *action) adoptLiveOwnership(live client.Object, owners ownership.OwnerManager) {
+	a.obj.SetFinalizers(live.GetFinalizers())
 	if owners == nil {
 		return
 	}
-	references := owners.GetOwnerAnnotations(dst)
-	for _, r := range owners.GetOwnerAnnotations(live) {
-		if !slices.Contains(references, r) {
-			references = append(references, r)
-		}
+	owners.SetOwnerAnnotations(a.obj, owners.GetOwnerAnnotations(live))
+	if !a.skipOwnership {
+		owners.AddOwnerAnnotation(a.obj, a.owner)
 	}
-	owners.SetOwnerAnnotations(dst, references)
 }
 
 func describeObj(obj client.Object) string {

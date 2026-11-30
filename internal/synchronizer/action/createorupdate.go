@@ -48,7 +48,7 @@ func (a *createOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtim
 		if err = copyMeta(a.obj, existing); err != nil {
 			return fmt.Errorf("copying metadata: %w", err)
 		}
-		mergeLiveOwnership(a.obj, existingObj, owners)
+		a.adoptLiveOwnership(existingObj, owners)
 
 		if err = c.Update(ctx, a.obj); err != nil {
 			return err
