@@ -2,8 +2,8 @@
 
 Run only in a dedicated test environment. This is a real CNPG/data-plane test,
 not an envtest simulation. **It has not been run as part of implementation.**
-It is deliberately separate from ordinary fresh-install Chainsaw tests: a fresh
-install cannot establish continuity of a database created by the old controller.
+A fresh install cannot establish continuity of a database created by the old
+controller, so this test starts from an existing database.
 
 ## Preconditions
 

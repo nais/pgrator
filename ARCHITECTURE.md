@@ -36,7 +36,7 @@ The operator translates simple, opinionated nais user specs into the full set of
 | Container          | Docker / Chainguard static base image                                                 | `Dockerfile`                                                |
 | Packaging          | Helm chart                                                                            | `charts/pgrator/`                                           |
 | CI/CD              | GitHub Actions                                                                        | `.github/workflows/main.yml`                                |
-| E2E testing        | [Chainsaw](https://github.com/kyverno/chainsaw) + kind                                | `.github/workflows/e2e.yml`, `tests/e2e/`                   |
+| Chart deploy check | Helm + kind                                                                         | `.github/workflows/main.yml`                                |
 | Git hooks          | [Lefthook](https://github.com/evilmartians/lefthook)                                  | `lefthook.yml`                                              |
 | Deployment         | nais fasit (`nais/fasit-deploy`)                                                      | `.github/workflows/main.yml:249`                            |
 | Image registry     | Google Artifact Registry (`europe-north1-docker.pkg.dev/nais-io/nais/images/pgrator`) | `charts/pgrator/values.yaml:12`                             |
@@ -77,12 +77,12 @@ pgrator/
 │   ├── crd/bases/         # Generated CRD YAML (committed, copied to Helm)
 │   └── webhook/           # Webhook manifests
 ├── charts/pgrator/        # Helm chart for production deployment
-├── tests/e2e/             # Chainsaw e2e test cases
+├── tests/upgrade/         # Manual upgrade acceptance test
 ├── doc/                   # Documentation templates + generated output (gitignored output/)
 ├── .config/mise/          # mise configuration and tasks
 │   ├── config.toml        # Tool versions + all task definitions
 │   └── tasks/             # Specialized file tasks (docker, actions, generate:doc)
-└── .github/workflows/     # CI: build-deploy (reusable), e2e (chainsaw)
+└── .github/workflows/     # CI: checks, build and deployment
 ```
 
 ---

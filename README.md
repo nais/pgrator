@@ -189,7 +189,7 @@ No provisioning Job or Helm release is needed.
 
 GitHub Actions runs the repository's mise checks and tests and publishes image and Helm chart artifacts for non-Dependabot branch pushes. Deployment via Fasit remains restricted to `main`. Changes confined to `grafana/**`, its workflow and existing ignored Markdown paths skip this pipeline and use `Dashboard checks` instead.
 
-Pull requests also run E2E tests in a [kind](https://kind.sigs.k8s.io/) cluster using [Chainsaw](https://github.com/kyverno/chainsaw), via the `mise run test:ci` task. The same dashboard-only exclusion applies; mixed operator/dashboard changes still run E2E.
+The main pipeline also installs the Helm chart in a [kind](https://kind.sigs.k8s.io/) cluster to check that the operator deploys.
 
 ## Contributing
 
@@ -201,17 +201,6 @@ Pull requests also run E2E tests in a [kind](https://kind.sigs.k8s.io/) cluster 
 4. **Test locally** — `mise run test` runs standard Go tests in both the root and `pkg/api` modules. Controller integration tests use envtest (a real API server + etcd, no cluster needed).
 5. **Commit** — lefthook pre-commit hooks run fmt, lint, vet, and generate-check automatically.
 6. **Push** — pre-push hook runs tests. CI runs the full matrix in parallel.
-
-### Running operator in local cluster
-
-- `mise run dev:setup-cluster` to start a local cluster.
-- `mise run dev:tilt` to use [tilt](https://tilt.dev) to install dependencies into the cluster, and build and install the operator.
-- `mise run test:e2e` to run E2E tests in the local cluster.
-- `mise run dev:stop-cluster` to stop the cluster.
-
-The cluster uses [kind](https://kind.sigs.k8s.io) by default, but can be changed to any cluster engine supported by [ctlptl](https://github.com/tilt-dev/ctlptl#current).
-To select a different engine, create a [local mise config](https://mise.jdx.dev/configuration.html#mise-toml), overriding the env-variable `DEV_CLUSTER_ENGINE` with a ctlptl product name.
-
 
 ### Adding a new golden test case
 
@@ -245,8 +234,6 @@ for reconciler output.
 
 ```sh
 mise run test          # Root + pkg/api Go tests; sets up envtest automatically
-mise run test:e2e      # E2E tests (requires running mise run dev:tilt in a separate terminal)
-mise run test:ci       # Starts a cluster, runs E2E tests
 ```
 
 `go test ./...` can be used for a single module when `KUBEBUILDER_ASSETS` is
