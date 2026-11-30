@@ -22,7 +22,7 @@ type exclusiveCreateOrUpdate struct {
 // Do atomically creates an unclaimed object or updates an object controlled by
 // the same owner. It never adopts ownerless objects or objects controlled by a
 // different resource.
-func (a *exclusiveCreateOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtime.Scheme, _ ownership.OwnerManager) error {
+func (a *exclusiveCreateOrUpdate) Do(ctx context.Context, c client.Client, scheme *runtime.Scheme, owners ownership.OwnerManager) error {
 	gvk, err := apiutil.GVKForObject(a.obj, scheme)
 	if err != nil {
 		return fmt.Errorf("looking up GVK: %w", err)
@@ -61,6 +61,7 @@ func (a *exclusiveCreateOrUpdate) Do(ctx context.Context, c client.Client, schem
 		if err = copyMeta(a.obj, existingObj); err != nil {
 			return fmt.Errorf("copying metadata: %w", err)
 		}
+		mergeLiveOwnership(a.obj, existingObj, owners)
 		if err = c.Update(ctx, a.obj); err != nil {
 			return err
 		}
