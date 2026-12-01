@@ -268,9 +268,12 @@ spec:
                   format: int64
                   type: integer
                 phase:
-                  description: 'Phase is the high-level lifecycle phase: Preparing, Running, Completed or Failed.'
+                  description: |-
+                    Phase is the high-level lifecycle phase: Preparing, Creating, Completed or Failed.
+                    Running is a legacy value for Creating, accepted so existing objects remain valid.
                   enum:
                     - Preparing
+                    - Creating
                     - Running
                     - Completed
                     - Failed

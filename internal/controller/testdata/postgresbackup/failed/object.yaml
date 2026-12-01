@@ -8,7 +8,7 @@ metadata:
 spec:
   postgres: orders
 status:
-  phase: Running
+  phase: Creating
   sourceUID: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
   majorVersion: "18"
   serverName: pg-orders-main-65648812
