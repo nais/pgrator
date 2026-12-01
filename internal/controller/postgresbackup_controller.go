@@ -593,12 +593,12 @@ func (r *PostgresBackupReconciler) reconcileDRCopy(
 	}
 	actions = append(actions, policyAction)
 
-	status.Phase = v1.PostgresBackupPhaseRunning
+	status.Phase = v1.PostgresBackupPhaseCreating
 	if copyJob == nil && !drInfrastructureReady(backup.Namespace, r.backupDRBucket(backup), existingPolicy, related) {
 		status.SetCondition(metav1.Condition{
 			Type:               readyCondition,
 			Status:             metav1.ConditionFalse,
-			Reason:             string(v1.PostgresBackupPhaseRunning),
+			Reason:             string(v1.PostgresBackupPhaseCreating),
 			Message:            "waiting for disaster-recovery bucket and IAM readiness",
 			ObservedGeneration: backup.Generation,
 		})
@@ -615,7 +615,7 @@ func (r *PostgresBackupReconciler) reconcileDRCopy(
 	status.SetCondition(metav1.Condition{
 		Type:               readyCondition,
 		Status:             metav1.ConditionFalse,
-		Reason:             string(v1.PostgresBackupPhaseRunning),
+		Reason:             string(v1.PostgresBackupPhaseCreating),
 		Message:            "copying backup to disaster-recovery bucket",
 		ObservedGeneration: backup.Generation,
 	})
@@ -666,11 +666,11 @@ func mirrorCNPGBackupPhase(backup *v1.PostgresBackup, status *v1.PostgresBackupS
 			ObservedGeneration: backup.Generation,
 		})
 	case cnpgv1.BackupPhaseStarted, cnpgv1.BackupPhaseRunning, cnpgv1.BackupPhaseFinalizing:
-		status.Phase = v1.PostgresBackupPhaseRunning
+		status.Phase = v1.PostgresBackupPhaseCreating
 		status.SetCondition(metav1.Condition{
 			Type:               readyCondition,
 			Status:             metav1.ConditionFalse,
-			Reason:             string(v1.PostgresBackupPhaseRunning),
+			Reason:             string(v1.PostgresBackupPhaseCreating),
 			Message:            "CloudNativePG backup is running",
 			ObservedGeneration: backup.Generation,
 		})

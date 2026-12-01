@@ -38,7 +38,7 @@ func drTestBackup(name string) *v1.PostgresBackup {
 	return &v1.PostgresBackup{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "myteam", UID: types.UID(name + "-uid")},
 		Spec:       v1.PostgresBackupSpec{Postgres: "orders"},
-		Status:     &v1.PostgresBackupStatus{Phase: v1.PostgresBackupPhaseRunning},
+		Status:     &v1.PostgresBackupStatus{Phase: v1.PostgresBackupPhaseCreating},
 	}
 }
 

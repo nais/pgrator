@@ -153,7 +153,7 @@ func TestPostgresBackupReconcilerLifecycle(t *testing.T) {
 	prepared.CNPGBackup = cnpgBackup
 	_, _, err = reconciler.Update(backup, prepared, related)
 	requireNoError(t, err)
-	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseRunning, "running phase")
+	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseCreating, "creating phase")
 	requireEqual(t, backup.Status.BeginWal, "000000010000000000000001", "beginWal")
 
 	stoppedAt := metav1.NewTime(time.Date(2026, 11, 24, 2, 5, 0, 0, time.UTC))
@@ -303,7 +303,7 @@ func TestPostgresBackupReconcilerDRCopyExpiryAndCleanup(t *testing.T) {
 	requireTrue(t, res.RequeueAfter > 0 && len(actions) == 0, "persist destination before creating resources")
 	actions, res, err = reconciler.Update(backup, prepared, related)
 	requireNoError(t, err)
-	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseRunning, "phase stays Running while waiting for DR infra and copy Job")
+	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseCreating, "phase stays Creating while waiting for DR infra and copy Job")
 	requireTrue(t, res.RequeueAfter > 0, "expected requeue while waiting for DR readiness")
 	var sourceGrant *iamcnrm.IAMPolicyMember
 	for _, a := range actions {
@@ -338,7 +338,7 @@ func TestPostgresBackupReconcilerDRCopyExpiryAndCleanup(t *testing.T) {
 	reconciler.Config.CNPG.DrBucketPrefix = "nais-dr-new-prefix"
 	actions, _, err = reconciler.Update(backup, prepared, related)
 	requireNoError(t, err)
-	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseRunning, "phase is Running while copy Job executes")
+	requireEqual(t, backup.Status.Phase, v1.PostgresBackupPhaseCreating, "phase is Creating while copy Job executes")
 	var copyJob *batchv1.Job
 	for _, a := range actions {
 		if j, ok := a.GetObject().(*batchv1.Job); ok && j.Name == drbackup.CopyJobName(backup.Name) {

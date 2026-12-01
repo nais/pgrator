@@ -35,7 +35,7 @@ so that it survives source database deletion.
   - `retentionDays`: number of days (1–730) to retain this backup before
     pgrator deletes it.
 - **`status`:**
-  - Phase and conditions (`Preparing` → `Running` → `Completed` / `Failed`).
+  - Phase and conditions (`Preparing` → `Creating` → `Completed` / `Failed`).
   - Source configuration snapshot (`sourceUID`, `majorVersion`, `extensions`,
     `diskSize`) so that restore validation and bootstrap work after the source
     `Postgres` is gone.

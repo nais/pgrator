@@ -11,7 +11,7 @@ type PostgresBackupPhase string
 
 const (
 	PostgresBackupPhasePreparing PostgresBackupPhase = "Preparing"
-	PostgresBackupPhaseRunning   PostgresBackupPhase = "Running"
+	PostgresBackupPhaseCreating  PostgresBackupPhase = "Creating"
 	PostgresBackupPhaseCompleted PostgresBackupPhase = "Completed"
 	PostgresBackupPhaseFailed    PostgresBackupPhase = "Failed"
 
@@ -64,9 +64,10 @@ type PostgresBackupLocation struct {
 type PostgresBackupStatus struct {
 	api.BaseStatus `json:",inline"`
 
-	// Phase is the high-level lifecycle phase: Preparing, Running, Completed or Failed.
+	// Phase is the high-level lifecycle phase: Preparing, Creating, Completed or Failed.
+	// Running is a legacy value for Creating, accepted so existing objects remain valid.
 	// +optional
-	// +kubebuilder:validation:Enum=Preparing;Running;Completed;Failed
+	// +kubebuilder:validation:Enum=Preparing;Creating;Running;Completed;Failed
 	Phase PostgresBackupPhase `json:"phase,omitempty"`
 
 	// SourceUID pins the UID of the source Postgres when the backup was taken.
