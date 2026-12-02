@@ -66,9 +66,19 @@ flow:
 
 - **`spec.targets` (`[]string`, optional, immutable):** unique list of
   `PostgresBackupTarget` names in the same environment.
+- **Independent DR-copy readiness and retention:** as soon as the primary copy
+  to the team's DR bucket is verified, `pgrator` records `status.location`,
+  `status.sizeBytes`, `status.completedAt`, `status.expiresAt`, and a
+  `DRCopyReady` condition—without waiting for `spec.targets`. Both retention
+  expiry (`status.expiresAt`) and in-cluster restore eligibility
+  (`validateBackupRecoverySource`, as well as restorability in `nais-api`,
+  Console, and CLI) depend on `DRCopyReady` rather than aggregate
+  `status.phase`, so a failed external target neither leaves unexpiring objects
+  in the team's DR bucket nor blocks restoring a verified DR archive in Nais.
 - **`status.targets` (`[]PostgresBackupTargetStatus`, optional):** per-target
   `name`, `phase` (`Pending` → `Copying` → `Completed` / `Failed`),
-  `bucketName`, `prefix`, `completedAt`, and `errorMessage`.
+  `bucketName`, `prefix` (`<env>/<team>/<postgres>/<backup-name>-<uid>`),
+  `completedAt`, and `errorMessage`.
 - **Overall `status.phase`:** transitions to `Completed` **only** when both the
   team DR bucket copy and every requested target in `spec.targets` have
   completed and verified. If the team DR copy or any requested target fails,
@@ -95,28 +105,38 @@ accumulating long retention in their team DR bucket can combine a short
      (`metadata.google.internal`, `private.googleapis.com`,
      `storage.googleapis.com`) in `nais-system`, bound via Workload Identity to
      the target's `writerServiceAccount`.
-   - Once the primary copy to the team's DR bucket succeeds, `pgrator` creates a
-     temporary `IAMPolicyMember` in the **team namespace** granting the target's
-     `writerServiceAccount` `roles/storage.objectViewer` on the team's DR
-     bucket.
+   - Once the primary copy to the team's DR bucket succeeds, `pgrator` ensures
+     a shared `IAMPolicyMember` per `(drBucket, writerServiceAccount)` in the
+     **team namespace** granting `writerServiceAccount`
+     `roles/storage.objectViewer` on the team's DR bucket, with one synchronizer
+     owner claim per active `PostgresBackup` copy (matching
+     `sourceBucketPolicyAction`). Concurrent target copies from the same team to
+     the same writer share that single cloud IAM binding; each backup releases
+     its claim when its copy finishes (or fails), and `pgrator` deletes the
+     `IAMPolicyMember` only after the last active copy releases it.
    - `pgrator` runs a target copy `Job` in `nais-system` under
      `pg-backup-target-<name>`. The worker copies `<backup-name>/...` from the
-     team's DR bucket to
-     `<target-bucket>/<env>/<team>/<postgres>/<backup-name>/...`, verifies
+     team's DR bucket to a UID-qualified, write-once prefix
+     `<target-bucket>/<env>/<team>/<postgres>/<backup-name>-<uid>/...`, verifies
      object sizes and SHA-256 digests, and writes `nais-backup.json` **last**.
-   - As soon as the target copy finishes (or fails), `pgrator` removes the
-     temporary `IAMPolicyMember` from the team namespace.
+     Including `<uid>` prevents a deleted or expired `PostgresBackup` whose name
+     is later reused from colliding with a still-retained prefix in the target
+     bucket or exposing an earlier `nais-backup.json` mid-upload. Once
+     `nais-backup.json` is written, the prefix is immutable: worker retries
+     verify the published manifest and objects instead of overwriting them.
 
    No pod or service account in any team namespace ever holds credentials for
    the central bucket, and `writerServiceAccount` only receives temporary read
-   access to a team's DR bucket when that team explicitly creates a
-   `PostgresBackup` referencing the target.
+   access to a team's DR bucket while at least one `PostgresBackup` in that team
+   is actively copying to the target.
 
 2. **Completion marker for downstream sync (`rsync`):**
-   Because `nais-backup.json` is written only after all base and WAL objects in
-   `<env>/<team>/<postgres>/<backup-name>/` have been uploaded and verified, a
-   tenant's downstream sync job to on-premises can treat `nais-backup.json` as
-   an atomic completion marker and validate SHA-256 digests after transfer.
+   Because
+   `<env>/<team>/<postgres>/<backup-name>-<uid>/nais-backup.json` is written
+   only after all base and WAL objects in that immutable UID-qualified prefix
+   have been uploaded and verified, a tenant's downstream sync job to
+   on-premises can treat `nais-backup.json` as an atomic completion marker and
+   validate SHA-256 digests after transfer.
 
 3. **Transit lifecycle and deletion:**
    `PostgresBackup.spec.retentionDays` and `nais postgres backup delete` remove
