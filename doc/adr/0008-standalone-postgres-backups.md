@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Orchestrate standalone Postgres backups with PostgresBackup
@@ -123,16 +123,16 @@ bucket have been deleted:
    temporary `ObjectStore`, revokes the temporary DR bucket IAM grant, and
    deletes the companion `PostgresRecovery` resource.
 
-## 4. Export and User Interfaces
+## 4. Off-Platform Targets and User Interfaces
 
-- **Export via API:** Authorized team members can download or stream a
-  completed `PostgresBackup` (base backup, required WAL, and manifest) through
-  the Nais API for off-platform use or tenant-managed archival. All exports are
-  audit-logged.
+- **Tenant-managed backup targets:** Tenants that require copies outside Google
+  Cloud (for example on-premises in Norway) configure `PostgresBackupTarget`
+  destinations rather than streaming physical archives through `nais-api`; see
+  [ADR 0009](0009-tenant-backup-targets.md).
 - **Console and CLI:** List `PostgresBackup` resources (timestamp, size,
-  status, expiry), trigger on-demand backups, and start restores to a new
-  `Postgres` (with periodic schedule configuration added in the follow-up
-  iteration).
+  status, expiry), trigger on-demand backups, delete backups, and start restores
+  to a new `Postgres` (with periodic schedule configuration added in the
+  follow-up iteration).
 
 ## Considered Options
 
@@ -179,6 +179,6 @@ bucket have been deleted:
   3. Team DR bucket provisioning, copy/verification `Job`, and expiry/cleanup
      `Job`.
   4. Restore of a new `Postgres` from `PostgresBackup`.
-  5. Nais API, Console, CLI, and backup export.
+  5. Nais API, Console, and CLI (off-platform targets covered in ADR 0009).
   6. Periodic scheduling via `Postgres.spec.backup` (`daily`, `weekly`,
      `monthly`).
