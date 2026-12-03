@@ -211,6 +211,33 @@ func (r *PostgresBackupReconciler) sharedDRInfrastructureActions(backup *v1.Post
 	for _, obj := range []client.Object{bucket, bucketObjPolicy, bucketViewPolicy} {
 		add(obj, drBucket)
 	}
+	var desiredReaderPolicyName string
+	if readerEmail := strings.TrimSpace(r.Config.CNPG.DrReaderServiceAccountEmail); readerEmail != "" {
+		desiredReaderPolicyName = drbackup.BucketReaderPolicyName(drBucket, readerEmail)
+		readerPolicy := rciam.CreateStorageBucketMemberPolicy(
+			desiredReaderPolicyName,
+			ns,
+			"serviceAccount:"+readerEmail,
+			drBucket,
+			rciam.StorageObjectViewerRole,
+		)
+		add(readerPolicy, drBucket)
+	}
+	if related != nil {
+		for _, obj := range related.GetMatchingType(&iamcnrm.IAMPolicyMember{}) {
+			policy, ok := obj.(*iamcnrm.IAMPolicyMember)
+			if !ok || policy.Name == desiredReaderPolicyName || !strings.HasPrefix(policy.Name, drbackup.BucketReaderPolicyPrefix) {
+				continue
+			}
+			if policy.GetLabels()[drbackup.ManagedByLabel] != drbackup.ManagedByValue {
+				continue
+			}
+			if policy.Spec.ResourceRef.Kind != "StorageBucket" || policy.Spec.ResourceRef.Name != drBucket || policy.Spec.Role != rciam.StorageObjectViewerRole {
+				continue
+			}
+			actions = append(actions, &deleteSharedDRResource{backup: backup, target: policy})
+		}
+	}
 	return actions
 }
 
@@ -394,4 +421,18 @@ func applySharedDRSpec(current, desired client.Object) {
 	case *fqdnv1alpha3.FQDNNetworkPolicy:
 		curr.Spec = desired.(*fqdnv1alpha3.FQDNNetworkPolicy).Spec
 	}
+}
+
+type deleteSharedDRResource struct {
+	backup *v1.PostgresBackup
+	target client.Object
+}
+
+func (a *deleteSharedDRResource) GetObject() client.Object { return a.target }
+func (a *deleteSharedDRResource) GetOwner() api.NaisObject { return a.backup }
+func (*deleteSharedDRResource) SkipOwnership() bool        { return true }
+
+func (a *deleteSharedDRResource) Do(ctx context.Context, c client.Client, _ *runtime.Scheme, _ ownership.OwnerManager) error {
+	uid, version := a.target.GetUID(), a.target.GetResourceVersion()
+	return client.IgnoreNotFound(c.Delete(ctx, a.target, client.Preconditions{UID: &uid, ResourceVersion: &version}))
 }

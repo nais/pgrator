@@ -11,6 +11,7 @@ cnpg:
   storageClass: "hyperdisk-balanced"
   walBucketPrefix: ""
   drBucketPrefix: ""
+  drReaderServiceAccountEmail: ""
   backupCopyDeadline: "24h"
 
 # [MANAGER]: Manager Deployment Configurations

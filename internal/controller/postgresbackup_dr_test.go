@@ -273,3 +273,84 @@ func TestPostgresBackupJobResultSelectsCurrentWorkerAttempt(t *testing.T) {
 	requireNotNil(t, result, "failure payload")
 	requireEqual(t, result.Error, "latest failed attempt", "latest failure for this job")
 }
+
+func TestPostgresBackupDRReaderServiceAccountGrantLifecycle(t *testing.T) {
+	r := newDRTestReconciler()
+	r.Config.CNPG.DrReaderServiceAccountEmail = "nais-api@mgmt-project.iam.gserviceaccount.com"
+
+	backup := drTestBackup("orders-backup")
+	drBucket := r.drBucketName(backup.Namespace)
+	completed := metav1.NewTime(time.Now().Add(-time.Hour))
+	backup.Status = &v1.PostgresBackupStatus{
+		Phase:       v1.PostgresBackupPhaseCompleted,
+		CompletedAt: &completed,
+		Location:    &v1.PostgresBackupLocation{BucketName: drBucket, Prefix: backup.Name},
+	}
+
+	c := fake.NewClientBuilder().WithScheme(r.Scheme).WithObjects(backup).Build()
+	om := ownership.NewOwnerManager(r.Name() + "/owner")
+
+	actions, _, err := r.Update(backup, PostgresBackupPreparedData{TeamProjectID: "team-proj"}, nil)
+	requireNoError(t, err)
+	for _, a := range actions {
+		requireNoError(t, a.Do(t.Context(), c, r.Scheme, om))
+	}
+
+	firstPolicyName := drbackup.BucketReaderPolicyName(drBucket, "nais-api@mgmt-project.iam.gserviceaccount.com")
+	firstPolicy := &iamcnrm.IAMPolicyMember{}
+	requireNoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: firstPolicyName}, firstPolicy))
+	requireEqual(t, firstPolicy.Spec.Member, "serviceAccount:nais-api@mgmt-project.iam.gserviceaccount.com", "reader member")
+	requireEqual(t, firstPolicy.Spec.Role, rciam.StorageObjectViewerRole, "reader role")
+	requireEqual(t, firstPolicy.Spec.ResourceRef.Kind, "StorageBucket", "target kind")
+	requireEqual(t, firstPolicy.Spec.ResourceRef.Name, drBucket, "target DR bucket")
+
+	// Rotating the configured reader email creates a new immutable IAMPolicyMember and deletes the old one.
+	r.Config.CNPG.DrReaderServiceAccountEmail = "nais-api-next@mgmt-project.iam.gserviceaccount.com"
+	related := relatedobjectsmap.NewRelatedObjectsMap(r.Scheme)
+	related.Insert(firstPolicy)
+	actions, _, err = r.Update(backup, PostgresBackupPreparedData{TeamProjectID: "team-proj"}, related)
+	requireNoError(t, err)
+	for _, a := range actions {
+		requireNoError(t, a.Do(t.Context(), c, r.Scheme, om))
+	}
+
+	secondPolicyName := drbackup.BucketReaderPolicyName(drBucket, "nais-api-next@mgmt-project.iam.gserviceaccount.com")
+	secondPolicy := &iamcnrm.IAMPolicyMember{}
+	requireNoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: secondPolicyName}, secondPolicy))
+	err = c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: firstPolicyName}, &iamcnrm.IAMPolicyMember{})
+	requireTrue(t, apierrors.IsNotFound(err), "superseded reader IAMPolicyMember is removed")
+
+	// Clearing the configured reader email removes the reader IAMPolicyMember while keeping the DR bucket.
+	r.Config.CNPG.DrReaderServiceAccountEmail = ""
+	related = relatedobjectsmap.NewRelatedObjectsMap(r.Scheme)
+	related.Insert(secondPolicy)
+	actions, _, err = r.Update(backup, PostgresBackupPreparedData{TeamProjectID: "team-proj"}, related)
+	requireNoError(t, err)
+	for _, a := range actions {
+		requireNoError(t, a.Do(t.Context(), c, r.Scheme, om))
+	}
+	err = c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: secondPolicyName}, &iamcnrm.IAMPolicyMember{})
+	requireTrue(t, apierrors.IsNotFound(err), "reader IAMPolicyMember removed when disabled")
+	requireNoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: drBucket}, &storagecnrm.StorageBucket{}))
+
+	// Re-enabling and then deleting the last backup removes the reader grant with the DR bucket.
+	r.Config.CNPG.DrReaderServiceAccountEmail = "nais-api@mgmt-project.iam.gserviceaccount.com"
+	actions, _, err = r.Update(backup, PostgresBackupPreparedData{TeamProjectID: "team-proj"}, nil)
+	requireNoError(t, err)
+	for _, a := range actions {
+		requireNoError(t, a.Do(t.Context(), c, r.Scheme, om))
+	}
+	requireNoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: firstPolicyName}, &iamcnrm.IAMPolicyMember{}))
+
+	backup.DeletionTimestamp = new(metav1.Now())
+	cleanupJob, err := drbackup.CreateCleanupJob(r.Scheme, backup, "worker:test", drBucket, backup.Name)
+	requireNoError(t, err)
+	cleanupJob.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	actions, _, err = r.Delete(backup, PostgresBackupPreparedData{TeamProjectID: "team-proj", CleanupJob: cleanupJob}, nil)
+	requireNoError(t, err)
+	for _, a := range actions {
+		requireNoError(t, a.Do(t.Context(), c, r.Scheme, om))
+	}
+	err = c.Get(t.Context(), client.ObjectKey{Namespace: backup.Namespace, Name: firstPolicyName}, &iamcnrm.IAMPolicyMember{})
+	requireTrue(t, apierrors.IsNotFound(err), "reader IAMPolicyMember removed with last backup")
+}

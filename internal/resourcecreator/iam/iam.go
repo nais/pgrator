@@ -69,9 +69,16 @@ func CreateWorkloadIdentityPolicyMember(name, teamNamespace, pgNamespace, cluste
 // CreateStorageBucketPolicyMember grants the Google service account access to
 // the WAL bucket in the team's Google project.
 func CreateStorageBucketPolicyMember(name, namespace, teamGoogleProjectID, gsaName, bucketName, role string) *iam_cnrm_cloud_google_com_v1beta1.IAMPolicyMember {
+	member := fmt.Sprintf("serviceAccount:%s@%s.iam.gserviceaccount.com", gsaName, teamGoogleProjectID)
+	return CreateStorageBucketMemberPolicy(name, namespace, member, bucketName, role)
+}
+
+// CreateStorageBucketMemberPolicy grants an explicit IAM member (for example
+// serviceAccount:<email>) the given role on a StorageBucket in namespace.
+func CreateStorageBucketMemberPolicy(name, namespace, member, bucketName, role string) *iam_cnrm_cloud_google_com_v1beta1.IAMPolicyMember {
 	policyMember := MinimalPolicyMember(name, namespace)
 	policyMember.Spec = iam_cnrm_cloud_google_com_v1beta1.IAMPolicyMemberSpec{
-		Member: fmt.Sprintf("serviceAccount:%s@%s.iam.gserviceaccount.com", gsaName, teamGoogleProjectID),
+		Member: member,
 		Role:   role,
 		ResourceRef: iam_cnrm_cloud_google_com_v1beta1.ResourceRef{
 			APIVersion: new("storage.cnrm.cloud.google.com/v1beta1"),

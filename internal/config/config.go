@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -58,6 +59,10 @@ type CNPG struct {
 	WalBucketPrefix string `env:"CNPG_WAL_BUCKET_PREFIX" yaml:"walBucketPrefix"`
 	// DrBucketPrefix is the prefix used for GCS buckets for standalone DR backups.
 	DrBucketPrefix string `env:"CNPG_DR_BUCKET_PREFIX" yaml:"drBucketPrefix"`
+	// DrReaderServiceAccountEmail is the optional Google Service Account email
+	// (typically nais-api) granted read-only object access on team DR buckets so
+	// it can read backup manifests and sign download URLs.
+	DrReaderServiceAccountEmail string `env:"CNPG_DR_READER_SERVICE_ACCOUNT_EMAIL" yaml:"drReaderServiceAccountEmail"`
 	// BackupWorkerImage is the container image used for standalone backup copy and cleanup Jobs.
 	BackupWorkerImage string `env:"CNPG_BACKUP_WORKER_IMAGE, default=europe-north1-docker.pkg.dev/nais-io/nais/images/pgrator:latest" yaml:"backupWorkerImage"`
 	// BackupCopyDeadline bounds the whole standalone backup copy Job, including retries.
@@ -79,6 +84,10 @@ func NewConfig(ctx context.Context, lookuper envconfig.Lookuper) (*Config, error
 	}
 	if cfg.CNPG.BackupCopyDeadline < time.Second {
 		return nil, fmt.Errorf("CNPG_BACKUP_COPY_DEADLINE must be at least one second")
+	}
+	cfg.CNPG.DrReaderServiceAccountEmail = strings.TrimSpace(cfg.CNPG.DrReaderServiceAccountEmail)
+	if email := cfg.CNPG.DrReaderServiceAccountEmail; email != "" && (!strings.Contains(email, "@") || strings.ContainsAny(email, " \t\r\n")) {
+		return nil, fmt.Errorf("CNPG_DR_READER_SERVICE_ACCOUNT_EMAIL %q must be a valid service account email", email)
 	}
 
 	return cfg, nil
