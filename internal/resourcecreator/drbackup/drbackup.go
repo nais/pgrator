@@ -100,6 +100,19 @@ func BucketViewerPolicyName(bucket string) string {
 	return namegen.MustShortenName(fmt.Sprintf("cnpg-dr-viewer-%s", bucket), validation.DNS1123SubdomainMaxLength)
 }
 
+// BucketReaderPolicyPrefix is the common name prefix for IAMPolicyMembers
+// granting an external service account (such as nais-api) objectViewer on a DR bucket.
+const BucketReaderPolicyPrefix = "cnpg-dr-reader-"
+
+// BucketReaderPolicyName returns the deterministic IAMPolicyMember name
+// granting serviceAccountEmail objectViewer on the team DR bucket. Including a
+// digest of the email avoids mutating immutable IAMPolicyMember.spec.member if
+// the configured reader identity ever changes.
+func BucketReaderPolicyName(bucket, serviceAccountEmail string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(serviceAccountEmail) + "/" + bucket))
+	return namegen.MustShortenName(fmt.Sprintf("%s%x-%s", BucketReaderPolicyPrefix, sum[:4], bucket), validation.DNS1123SubdomainMaxLength)
+}
+
 // SourceBucketPolicyName identifies a grant shared by active copies from the
 // same source bucket in the namespace.
 func SourceBucketPolicyName(bucket string) string {

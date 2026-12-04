@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Orchestrate standalone Postgres backups with PostgresBackup
@@ -125,14 +125,19 @@ bucket have been deleted:
 
 ## 4. Export and User Interfaces
 
-- **Export via API:** Authorized team members can download or stream a
-  completed `PostgresBackup` (base backup, required WAL, and manifest) through
-  the Nais API for off-platform use or tenant-managed archival. All exports are
-  audit-logged.
+- **Export via API (signed URLs):** Authorized team members and team-scoped Nais
+  service accounts (with no global admin bypass) can request short-lived V4
+  signed `GET` URLs for the verified files in a completed `PostgresBackup`
+  (`nais-backup.json`, base backup files, and required WAL/history files) via a
+  GraphQL mutation in `nais-api`, enabling tenant- or team-built off-site copy
+  workflows without streaming backup bytes through `nais-api`. `pgrator` grants
+  `nais-api`'s Google Service Account `roles/storage.objectViewer` only on each
+  team's DR `StorageBucket`, and every signed-URL request is recorded in the
+  activity log.
 - **Console and CLI:** List `PostgresBackup` resources (timestamp, size,
-  status, expiry), trigger on-demand backups, and start restores to a new
-  `Postgres` (with periodic schedule configuration added in the follow-up
-  iteration).
+  status, expiry), trigger on-demand backups, delete backups, and start restores
+  to a new `Postgres` (with periodic schedule configuration added in the
+  follow-up iteration).
 
 ## Considered Options
 

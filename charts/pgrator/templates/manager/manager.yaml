@@ -67,6 +67,10 @@ spec:
             - name: CNPG_DR_BUCKET_PREFIX
               value: {{ .Values.cnpg.drBucketPrefix }}
             {{- end }}
+            {{- if .Values.cnpg.drReaderServiceAccountEmail }}
+            - name: CNPG_DR_READER_SERVICE_ACCOUNT_EMAIL
+              value: {{ .Values.cnpg.drReaderServiceAccountEmail | quote }}
+            {{- end }}
             - name: CNPG_BACKUP_WORKER_IMAGE
               value: "{{ .Values.controllerManager.container.image.repository }}:{{ .Values.controllerManager.container.image.tag }}"
             - name: CNPG_BACKUP_COPY_DEADLINE

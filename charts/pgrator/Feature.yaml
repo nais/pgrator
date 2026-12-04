@@ -64,3 +64,7 @@ values:
     displayName: Prefix to use for DR storage buckets
     computed:
       template: 'nais-dr-{{ trunc 8 .Tenant.Name }}-{{ trunc 8 .Env.name }}'
+  cnpg.drReaderServiceAccountEmail:
+    displayName: GCP service account email granted read access to DR buckets
+    computed:
+      template: '{{ .Management.nais_api_serviceaccount_email | quote }}'
