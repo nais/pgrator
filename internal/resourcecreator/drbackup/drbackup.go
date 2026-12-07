@@ -157,7 +157,7 @@ func CreateDRStorageBucket(namespace, bucketName, location string) *storagecnrm.
 		Spec: storagecnrm.StorageBucketSpec{
 			Location:                 location,
 			UniformBucketLevelAccess: true,
-			PublicAccessPrevention:   storagecnrm.PublicAccessPreventionInherited,
+			PublicAccessPrevention:   storagecnrm.PublicAccessPreventionEnforced,
 			LifecycleRules:           []storagecnrm.StorageBucketLifecycleRule{},
 		},
 	}

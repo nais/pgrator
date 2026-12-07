@@ -143,6 +143,9 @@ func TestRenderRepairsExistingWALBucketAccess(t *testing.T) {
 			if !bucket.Spec.UniformBucketLevelAccess {
 				t.Fatal("existing WAL bucket was not reconciled with uniform bucket-level access")
 			}
+			if bucket.Spec.PublicAccessPrevention != storagecnrm.PublicAccessPreventionEnforced {
+				t.Fatalf("existing WAL bucket public access prevention = %q, want enforced", bucket.Spec.PublicAccessPrevention)
+			}
 			return
 		}
 	}
