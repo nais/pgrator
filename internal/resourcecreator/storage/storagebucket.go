@@ -50,7 +50,7 @@ func CreateStorageBucket(postgres *v1.Postgres, bucketName, location string) *st
 	bucket.Spec = storage_cnrm_cloud_google_com_v1beta1.StorageBucketSpec{
 		Location:                 location,
 		UniformBucketLevelAccess: true,
-		PublicAccessPrevention:   storage_cnrm_cloud_google_com_v1beta1.PublicAccessPreventionInherited,
+		PublicAccessPrevention:   storage_cnrm_cloud_google_com_v1beta1.PublicAccessPreventionEnforced,
 		LifecycleRules:           []storage_cnrm_cloud_google_com_v1beta1.StorageBucketLifecycleRule{},
 	}
 	return bucket

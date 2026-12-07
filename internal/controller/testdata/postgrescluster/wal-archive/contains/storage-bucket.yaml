@@ -22,5 +22,5 @@ object:
   spec:
     location: europe-north1
     uniformBucketLevelAccess: true
-    publicAccessPrevention: inherited
+    publicAccessPrevention: enforced
     lifecycleRule: []

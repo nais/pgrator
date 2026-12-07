@@ -169,6 +169,22 @@ func TestPostgresBackupDoesNotAdoptOrDeleteUnmanagedDRBucket(t *testing.T) {
 	requireNoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(bucket), &storagecnrm.StorageBucket{}))
 }
 
+func TestPostgresBackupEnforcesPublicAccessPreventionOnExistingDRBucket(t *testing.T) {
+	r := newDRTestReconciler()
+	backup := drTestBackup("existing")
+	existing := drbackup.CreateDRStorageBucket(backup.Namespace, r.drBucketName(backup.Namespace), "")
+	existing.Spec.PublicAccessPrevention = storagecnrm.PublicAccessPreventionInherited
+	c := fake.NewClientBuilder().WithScheme(r.Scheme).WithObjects(existing, backup).Build()
+
+	desired := drbackup.CreateDRStorageBucket(backup.Namespace, existing.Name, "")
+	a := &ensureSharedDRResource{backup: backup, desired: desired, keepOwner: true, bucket: existing.Name}
+	requireNoError(t, a.Do(t.Context(), c, r.Scheme, nil))
+
+	got := &storagecnrm.StorageBucket{}
+	requireNoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(existing), got))
+	requireEqual(t, got.Spec.PublicAccessPrevention, storagecnrm.PublicAccessPreventionEnforced, "public access prevention on existing DR bucket")
+}
+
 func TestPostgresBackupNamespaceTeardownWaitsForBucketWithoutCreatingJobs(t *testing.T) {
 	r := newDRTestReconciler()
 	backup := drTestBackup("teardown")
