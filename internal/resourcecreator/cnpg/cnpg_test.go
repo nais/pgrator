@@ -242,7 +242,7 @@ func TestCreateClusterAutoExplain(t *testing.T) {
 	wantAutoExplain := map[string]string{
 		"auto_explain.log_min_duration":         "1s",
 		"auto_explain.log_analyze":              "on",
-		"auto_explain.log_timing":               "off",
+		"auto_explain.log_timing":               "on",
 		"auto_explain.log_buffers":              "on",
 		"auto_explain.log_format":               "json",
 		"auto_explain.log_parameter_max_length": "0",
