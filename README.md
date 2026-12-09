@@ -71,7 +71,8 @@ Every database gets a CNPG `Database` named `<cluster-name>-app` that declares t
 #### Automatic execution plans
 
 Set `spec.autoExplain: true` on a `nais.io/v1` `Postgres` to log JSON execution
-plans for statements taking at least one second. 
+plans for statements taking at least one second, including actual row counts,
+buffer usage and per-node timing.
 
 Omitting `autoExplain` or setting it to `false` leaves the module disabled.
 The module is bundled in the CNPG `standard` image, and CNPG manages preloading

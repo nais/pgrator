@@ -107,9 +107,10 @@ type PostgresSpec struct {
 	HighAvailability bool `json:"highAvailability,omitempty"`
 
 	// AutoExplain logs JSON execution plans for statements taking at least one second.
-	// Includes actual row counts and buffer usage, with per-node timing and parameter
-	// values disabled. Adds instrumentation overhead. Enabling or disabling it on
-	// an existing cluster requires a rolling restart.
+	// Includes actual row counts, buffer usage and per-node timing, with parameter
+	// values disabled. Adds instrumentation overhead even for statements below the
+	// logging threshold. Enabling or disabling it on an existing cluster requires
+	// a rolling restart.
 	// +optional
 	AutoExplain bool `json:"autoExplain,omitempty"`
 
